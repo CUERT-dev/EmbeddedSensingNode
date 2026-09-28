@@ -94,8 +94,8 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    GPIo_toggle(GPIOC, GPIO_PIN_13);
-    Hal_delay(1000);
+    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+    HAL_Delay(1000);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
