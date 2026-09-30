@@ -80,3 +80,6 @@ add_custom_command(
     COMMENT "Generating ${CMAKE_PROJECT_NAME}.hex"
     VERBATIM
 )
+target_link_options(${CMAKE_PROJECT_NAME} PRIVATE
+    -Wl,-u,_printf_float
+)

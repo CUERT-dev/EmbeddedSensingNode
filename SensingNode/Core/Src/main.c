@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "gps_neo6m.h"
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -40,21 +41,63 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+UART_HandleTypeDef huart1;
+UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+#define GPS_LINE_SIZE 128
+#define DEBUG_MESSAGE_SIZE 160
 
+uint8_t gpsLine[GPS_LINE_SIZE];
+char debugMessage[DEBUG_MESSAGE_SIZE];
+GPS_Data gpsData;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_USART1_UART_Init(void);
+static void MX_USART2_UART_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+uint16_t GPS_ReceiveLine(void)
+{
+    uint16_t index = 0;
+    uint8_t receivedByte;
 
+    while (index < (GPS_LINE_SIZE - 1))
+    {
+        HAL_StatusTypeDef status;
+
+        status = HAL_UART_Receive(
+            &huart1,
+            &receivedByte,
+            1,
+            2000
+        );
+
+        if (status != HAL_OK)
+        {
+            return 0;
+        }
+
+        gpsLine[index] = receivedByte;
+        index++;
+
+        if (receivedByte == '\n')
+        {
+            break;
+        }
+    }
+
+    gpsLine[index] = '\0';
+
+    return index;
+}
 /* USER CODE END 0 */
 
 /**
@@ -86,60 +129,84 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_USART1_UART_Init();
+  MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-
-const char test_sentence[] =
-    "$GPGGA,123519,4807.038,N,01131.000,E,1,08,"
-    "0.9,545.4,M,46.9,M,,*47";
-
-GPS_Data test_data;
-
-bool parser_result =
-    GPS_ParseNMEA(test_sentence, &test_data);
-
-bool values_correct =
-    (test_data.latitude > 48.1172f) &&
-    (test_data.latitude < 48.1174f) &&
-    (test_data.longitude > 11.5165f) &&
-    (test_data.longitude < 11.5168f) &&
-    (test_data.has_fix == true) &&
-    (test_data.satellites == 8);
-
-if (parser_result && values_correct)
-{
-    /*
-     * PC13 LED is active-low.
-     * LOW means LED ON: test passed.
-     */
-    HAL_GPIO_WritePin(GPIOC,
-                      GPIO_PIN_13,
-                      GPIO_PIN_RESET);
-}
-else
-{
-    /*
-     * HIGH means LED OFF: test failed.
-     */
-    HAL_GPIO_WritePin(GPIOC,
-                      GPIO_PIN_13,
-                      GPIO_PIN_SET);
-}
 
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  while (1)
-  {
-    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
-    HAL_Delay(1000);
-    /* USER CODE END WHILE */
+while (1)
+{
+    uint16_t lineLength = GPS_ReceiveLine();
 
-    /* USER CODE BEGIN 3 */
-  }
-  /* USER CODE END 3 */
+    if (lineLength > 0)
+    {
+        /*
+         * First print the raw sentence unchanged.
+         * This confirms that UART reception works.
+         */
+        HAL_UART_Transmit(
+            &huart2,
+            gpsLine,
+            lineLength,
+            1000
+        );
+
+        /*
+         * Pass the received sentence to the pure parser.
+         */
+        if (GPS_ParseNMEA((char *)gpsLine, &gpsData))
+        {
+            int messageLength = snprintf(
+                debugMessage,
+                DEBUG_MESSAGE_SIZE,
+                "Parsed: lat=%.6f, lon=%.6f, fix=%d, satellites=%d\r\n",
+                gpsData.latitude,
+                gpsData.longitude,
+                gpsData.has_fix ? 1 : 0,
+                gpsData.satellites
+            );
+
+            if (messageLength > 0)
+            {
+                /*
+                 * Prevent transmitting beyond the buffer if the
+                 * formatted message was truncated.
+                 */
+                uint16_t transmitLength =
+                    (messageLength < DEBUG_MESSAGE_SIZE)
+                    ? (uint16_t)messageLength
+                    : (DEBUG_MESSAGE_SIZE - 1);
+
+                HAL_UART_Transmit(
+                    &huart2,
+                    (uint8_t *)debugMessage,
+                    transmitLength,
+                    1000
+                );
+            }
+        }
+        else
+        {
+            const uint8_t parserError[] =
+                "Unsupported or invalid NMEA sentence\r\n";
+
+            HAL_UART_Transmit(
+                &huart2,
+                (uint8_t *)parserError,
+                sizeof(parserError) - 1,
+                1000
+            );
+        }
+    }
+/* USER CODE END WHILE */
+
+/* USER CODE BEGIN 3 */
 }
-
+/* USER CODE END 3 */
+}
 /**
   * @brief System Clock Configuration
   * @retval None
@@ -177,6 +244,72 @@ void SystemClock_Config(void)
 }
 
 /**
+  * @brief USART1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_USART1_UART_Init(void)
+{
+
+  /* USER CODE BEGIN USART1_Init 0 */
+
+  /* USER CODE END USART1_Init 0 */
+
+  /* USER CODE BEGIN USART1_Init 1 */
+
+  /* USER CODE END USART1_Init 1 */
+  huart1.Instance = USART1;
+  huart1.Init.BaudRate = 9600;
+  huart1.Init.WordLength = UART_WORDLENGTH_8B;
+  huart1.Init.StopBits = UART_STOPBITS_1;
+  huart1.Init.Parity = UART_PARITY_NONE;
+  huart1.Init.Mode = UART_MODE_TX_RX;
+  huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_UART_Init(&huart1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART1_Init 2 */
+
+  /* USER CODE END USART1_Init 2 */
+
+}
+
+/**
+  * @brief USART2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_USART2_UART_Init(void)
+{
+
+  /* USER CODE BEGIN USART2_Init 0 */
+
+  /* USER CODE END USART2_Init 0 */
+
+  /* USER CODE BEGIN USART2_Init 1 */
+
+  /* USER CODE END USART2_Init 1 */
+  huart2.Instance = USART2;
+  huart2.Init.BaudRate = 9600;
+  huart2.Init.WordLength = UART_WORDLENGTH_8B;
+  huart2.Init.StopBits = UART_STOPBITS_1;
+  huart2.Init.Parity = UART_PARITY_NONE;
+  huart2.Init.Mode = UART_MODE_TX_RX;
+  huart2.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart2.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_UART_Init(&huart2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART2_Init 2 */
+
+  /* USER CODE END USART2_Init 2 */
+
+}
+
+/**
   * @brief GPIO Initialization Function
   * @param None
   * @retval None
@@ -191,6 +324,7 @@ static void MX_GPIO_Init(void)
   /* GPIO Ports Clock Enable */
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOD_CLK_ENABLE();
+  __HAL_RCC_GPIOA_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
