@@ -21,7 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "gps_neo6m.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -87,6 +87,43 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   /* USER CODE BEGIN 2 */
+
+const char test_sentence[] =
+    "$GPGGA,123519,4807.038,N,01131.000,E,1,08,"
+    "0.9,545.4,M,46.9,M,,*47";
+
+GPS_Data test_data;
+
+bool parser_result =
+    GPS_ParseNMEA(test_sentence, &test_data);
+
+bool values_correct =
+    (test_data.latitude > 48.1172f) &&
+    (test_data.latitude < 48.1174f) &&
+    (test_data.longitude > 11.5165f) &&
+    (test_data.longitude < 11.5168f) &&
+    (test_data.has_fix == true) &&
+    (test_data.satellites == 8);
+
+if (parser_result && values_correct)
+{
+    /*
+     * PC13 LED is active-low.
+     * LOW means LED ON: test passed.
+     */
+    HAL_GPIO_WritePin(GPIOC,
+                      GPIO_PIN_13,
+                      GPIO_PIN_RESET);
+}
+else
+{
+    /*
+     * HIGH means LED OFF: test failed.
+     */
+    HAL_GPIO_WritePin(GPIOC,
+                      GPIO_PIN_13,
+                      GPIO_PIN_SET);
+}
 
   /* USER CODE END 2 */
 
