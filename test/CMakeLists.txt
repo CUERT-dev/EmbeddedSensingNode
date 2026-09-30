@@ -3,6 +3,7 @@ project(CUERT_SensingNode_Tests C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+add_compile_options(-Wall -Wextra -Werror=implicit-function-declaration)
 
 include_directories(
     unity

@@ -1,5 +1,5 @@
 CC ?= gcc
-CFLAGS ?= -Wall -Wextra -std=c99 -Iunity -Iinclude
+CFLAGS ?= -Wall -Wextra -std=c99 -Werror=implicit-function-declaration -Iunity -Iinclude
 LDFLAGS ?= -lm
 
 SRCS = unity/unity.c \

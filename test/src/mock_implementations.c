@@ -1,3 +1,6 @@
+#define _DEFAULT_SOURCE
+#define _GNU_SOURCE
+
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -89,14 +92,8 @@ bool GPS_ParseNMEA(const char *sentence, GPS_Data *out_data) {
 
     /* We support GGA or RMC sentences */
     if (strncmp(sentence, "$GPGGA", 6) == 0 || strncmp(sentence, "$GNGGA", 6) == 0) {
-        char copy[256];
-        strncpy(copy, sentence, sizeof(copy) - 1);
-        copy[sizeof(copy) - 1] = '\0';
-
-        char *token;
-        char *rest = copy;
+        const char *p = sentence;
         int field_idx = 0;
-
         char raw_lat[32] = {0};
         char lat_dir = 'N';
         char raw_lon[32] = {0};
@@ -104,17 +101,38 @@ bool GPS_ParseNMEA(const char *sentence, GPS_Data *out_data) {
         int fix_quality = 0;
         int satellites = 0;
 
-        while ((token = strtok_r(rest, ",", &rest)) != NULL) {
+        while (*p != '\0' && *p != '*' && *p != '\r' && *p != '\n') {
+            const char *next_comma = strchr(p, ',');
+            if (!next_comma) {
+                next_comma = strchr(p, '*');
+                if (!next_comma) {
+                    next_comma = p + strlen(p);
+                }
+            }
+
+            size_t len = (size_t)(next_comma - p);
+            char field[32];
+            if (len >= sizeof(field)) {
+                len = sizeof(field) - 1;
+            }
+            memcpy(field, p, len);
+            field[len] = '\0';
+
             switch (field_idx) {
-                case 2: strncpy(raw_lat, token, sizeof(raw_lat) - 1); break;
-                case 3: lat_dir = token[0]; break;
-                case 4: strncpy(raw_lon, token, sizeof(raw_lon) - 1); break;
-                case 5: lon_dir = token[0]; break;
-                case 6: fix_quality = atoi(token); break;
-                case 7: satellites = atoi(token); break;
+                case 2: strncpy(raw_lat, field, sizeof(raw_lat) - 1); break;
+                case 3: if (len > 0) lat_dir = field[0]; break;
+                case 4: strncpy(raw_lon, field, sizeof(raw_lon) - 1); break;
+                case 5: if (len > 0) lon_dir = field[0]; break;
+                case 6: fix_quality = atoi(field); break;
+                case 7: satellites = atoi(field); break;
                 default: break;
             }
+
             field_idx++;
+            if (*next_comma == '\0' || *next_comma == '*') {
+                break;
+            }
+            p = next_comma + 1;
         }
 
         if (field_idx < 8 || fix_quality == 0) {
