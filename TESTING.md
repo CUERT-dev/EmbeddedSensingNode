@@ -135,3 +135,28 @@ If your Pull Request shows a **Red X** on GitHub:
 3. Open the **"Run Unity Unit Tests"** step to read the exact test assertion that failed.
 4. Verify your function's parameters and return values against the contract headers in `/test/include/`.
 5. Fix the bug on your feature branch and push again.
+
+
+---
+
+## 6. CI Pipeline Gates (Owned by Eyad)
+
+The GitHub Actions workflow at `.github/workflows/ci.yml` runs automatically at **two points** in our branch flow:
+
+1. **On every pull request targeting `Maintaining`** — catches a broken developer function before a Maintainer reviews or merges it.
+2. **On every pull request targeting `Testing`** — re-runs against the integrated combined functions before the Testers approve the move into SoP.
+
+The same workflow also runs on **pushes** to both branches, so a merge that lands without a PR still gets checked.
+
+### What the build check covers
+- **Host unit & integration tests** — Abd El Wadod's Unity suite is compiled with `gcc` and executed via `test/Makefile`. Non-zero exit fails the job.
+- **Static analysis** — `cppcheck --error-exitcode=1` over `SensingNode/Core/Src` and `test/src`. Any finding fails the job.
+- **STM32 firmware cross-build** — CMake with `SensingNode/cmake/gcc-arm-none-eabi.cmake` using the `arm-none-eabi` toolchain.
+
+A red ❌ on a pull request blocks the Merge Pull Request button until it's green.
+
+### If your PR shows a red X
+1. Click the **Actions** tab on the repository.
+2. Click your commit/run.
+3. Open the failing step and read the last ~30 lines.
+4. Fix, push to your feature branch, and CI reruns automatically.
