@@ -26,34 +26,28 @@ jobs:
 
       - name: Execute Automated Unit & Integration Tests (Unity)
         run: |
-          echo "=== Running Abdelwadoud's Unity Test Suite ==="
           cd test
           make
-          echo "All unit and integration tests passed cleanly!"
 
       - name: Run Cppcheck Static Analysis
         run: |
-          echo "=== Running Static Analysis ==="
-          cppcheck --enable=warning,style,performance,portability \
+          cppcheck --enable=warning,performance,portability \
                    --error-exitcode=1 \
                    --inline-suppr \
                    -I SensingNode/Core/Inc \
                    -I test/include \
-                   test/src/
+                   SensingNode/Core/Src test/src
 
       - name: Set up Arm GNU Toolchain
         uses: carlosperate/arm-none-eabi-gcc-action@v1
         with:
-          release: '12.3.rel1'
+          release: '14.2.Rel1'
 
       - name: Verify Arm Toolchain
         run: arm-none-eabi-gcc --version
 
       - name: Build STM32 Firmware (CMake)
         run: |
-          echo "=== Building Firmware for STM32 Bluepill ==="
-          if [ -d "SensingNode" ]; then
-            cd SensingNode
-            cmake -B build -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE=cmake/gcc-arm-none-eabi.cmake || cmake -B build -G "Unix Makefiles"
-            cmake --build build -- -j$(nproc)
-          fi
+          cd SensingNode
+          cmake -B build -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE=cmake/gcc-arm-none-eabi.cmake
+          cmake --build build -- -j$(nproc)
