@@ -41,7 +41,7 @@ jobs:
       - name: Set up Arm GNU Toolchain
         uses: carlosperate/arm-none-eabi-gcc-action@v1
         with:
-          release: '12.3.Rel1'
+          release: '14.2.Rel1'
 
       - name: Verify Arm Toolchain
         run: arm-none-eabi-gcc --version
