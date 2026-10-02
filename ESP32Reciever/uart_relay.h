@@ -1,9 +1,18 @@
 #ifndef UART_RELAY_H
 #define UART_RELAY_H
 
+#include <Arduino.h>
 #include <stdbool.h>
-#include "driver/uart.h"          /* for UART_NUM_2 */
-#include "telemetry_packet.h"     /* TelemetryPacket defined by Farah*/
+
+
+typedef struct {
+    float accel_x, accel_y, accel_z;
+    float gyro_x, gyro_y, gyro_z;
+    float latitude;
+    float longitude;
+    bool has_fix;
+    uint32_t timestamp_ms;
+} TelemetryPacket;    /* TelemetryPacket that will be returned at the end of the function*/
 
 /* Frame: [START][LEN][TelemetryPacket bytes][XOR checksum of payload] */
 
@@ -15,8 +24,8 @@
 
 /* ---- UART settings ---- */
 /*You can change any of this parameters of UART frame*/
-#ifndef RELAY_UART_PORT
-#define RELAY_UART_PORT    UART_NUM_2
+#ifndef RELAY_SERIAL
+#define RELAY_SERIAL       Serial2      /* UART2 on the ESP32 */
 #endif
 #ifndef RELAY_BAUD
 #define RELAY_BAUD         115200
