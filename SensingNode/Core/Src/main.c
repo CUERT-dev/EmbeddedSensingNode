@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "gps_neo6m.h"
+#include "bmi160.h"
 #include <stdio.h>
 /* USER CODE END Includes */
 
@@ -41,21 +42,34 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+I2C_HandleTypeDef hi2c1;
+
 UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 #define GPS_LINE_SIZE 128
 #define DEBUG_MESSAGE_SIZE 160
+#define GPS_RX_BUFFER_SIZE 1024U
 
 uint8_t gpsLine[GPS_LINE_SIZE];
 char debugMessage[DEBUG_MESSAGE_SIZE];
 GPS_Data gpsData;
+
+/* Keep receiving GPS bytes during BMI160 I2C transfers and UART output. */
+static uint8_t gpsRxByte;
+static volatile uint8_t gpsRxBuffer[GPS_RX_BUFFER_SIZE];
+static volatile uint16_t gpsRxHead;
+static volatile uint16_t gpsRxTail;
+static volatile uint8_t gpsRxLost;
+static uint32_t lastLedTick;
+static uint32_t lastImuTick;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_I2C1_Init(void);
 static void MX_USART1_UART_Init(void);
 static void MX_USART2_UART_Init(void);
 /* USER CODE BEGIN PFP */
@@ -64,39 +78,93 @@ static void MX_USART2_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+int __io_putchar(int ch)
+{
+    /* Diagnostics share the ESP32/output UART, leaving USART1 for GPS. */
+    HAL_UART_Transmit(&huart2, (uint8_t *)&ch, 1, HAL_MAX_DELAY);
+    return ch;
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1)
+    {
+        uint16_t next = (uint16_t)((gpsRxHead + 1U) % GPS_RX_BUFFER_SIZE);
+
+        if ((next != gpsRxTail) && (huart->ErrorCode == HAL_UART_ERROR_NONE))
+        {
+            gpsRxBuffer[gpsRxHead] = gpsRxByte;
+            gpsRxHead = next;
+        }
+        else
+        {
+            gpsRxLost = 1U;
+        }
+        if (huart->ErrorCode == HAL_UART_ERROR_NONE)
+        {
+            (void)HAL_UART_Receive_IT(huart, &gpsRxByte, 1);
+        }
+    }
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1)
+    {
+        gpsRxLost = 1U;
+        (void)HAL_UART_AbortReceive(huart);
+        __HAL_UART_CLEAR_OREFLAG(huart);
+        (void)HAL_UART_Receive_IT(huart, &gpsRxByte, 1);
+    }
+}
+
 uint16_t GPS_ReceiveLine(void)
 {
-    uint16_t index = 0;
-    uint8_t receivedByte;
+    static uint16_t index;
 
-    while (index < (GPS_LINE_SIZE - 1))
+    /* Reset incomplete data after a UART error or a full receive queue. */
+    if (gpsRxLost)
     {
-        HAL_StatusTypeDef status;
+        uint32_t primask = __get_PRIMASK();
+        __disable_irq();
+        gpsRxTail = gpsRxHead;
+        gpsRxLost = 0U;
+        __set_PRIMASK(primask);
+        index = 0U;
+    }
 
-        status = HAL_UART_Receive(
-            &huart1,
-            &receivedByte,
-            1,
-            2000
-        );
+    while (gpsRxTail != gpsRxHead)
+    {
+        uint8_t receivedByte = gpsRxBuffer[gpsRxTail];
+        gpsRxTail = (uint16_t)((gpsRxTail + 1U) % GPS_RX_BUFFER_SIZE);
 
-        if (status != HAL_OK)
+        /* A new sentence also recovers from incomplete or oversized input. */
+        if (receivedByte == '$')
         {
-            return 0;
+            index = 0U;
+        }
+        else if (index == 0U)
+        {
+            continue;
         }
 
-        gpsLine[index] = receivedByte;
-        index++;
-
+        if (index >= (GPS_LINE_SIZE - 1U))
+        {
+            index = 0U;
+            continue;
+        }
+        gpsLine[index++] = receivedByte;
         if (receivedByte == '\n')
         {
-            break;
+            uint16_t length = index;
+            gpsLine[index] = '\0';
+            index = 0U;
+            return length;
         }
     }
 
-    gpsLine[index] = '\0';
-
-    return index;
+    /* No complete sentence yet; allow IMU sampling and heartbeat to run. */
+    return 0U;
 }
 /* USER CODE END 0 */
 
@@ -129,16 +197,23 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_I2C1_Init();
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-
+  if (HAL_UART_Receive_IT(&huart1, &gpsRxByte, 1) != HAL_OK)
+  {
+    Error_Handler();
+  }
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-while (1)
-{
+  while (1)
+  {
+    /* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
     uint16_t lineLength = GPS_ReceiveLine();
 
     if (lineLength > 0)
@@ -201,11 +276,31 @@ while (1)
             );
         }
     }
-/* USER CODE END WHILE */
 
-/* USER CODE BEGIN 3 */
-}
-/* USER CODE END 3 */
+    uint32_t now = HAL_GetTick();
+    if ((uint32_t)(now - lastLedTick) >= 200U)
+    {
+        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+        lastLedTick = now;
+    }
+    if ((uint32_t)(now - lastImuTick) >= 400U)
+    {
+        BMI160_Data imu;
+        lastImuTick = now;
+        if (BMI160_ReadData(&hi2c1, &imu) == HAL_OK)
+        {
+            printf("ax=%d ay=%d az=%d mg | gx=%d gy=%d gz=%d dps\r\n",
+                   (int)(imu.accel_x * 1000), (int)(imu.accel_y * 1000),
+                   (int)(imu.accel_z * 1000), (int)imu.gyro_x,
+                   (int)imu.gyro_y, (int)imu.gyro_z);
+        }
+        else
+        {
+            printf("BMI160 read FAILED\r\n");
+        }
+    }
+  }
+  /* USER CODE END 3 */
 }
 /**
   * @brief System Clock Configuration
@@ -241,6 +336,40 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief I2C1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_I2C1_Init(void)
+{
+
+  /* USER CODE BEGIN I2C1_Init 0 */
+
+  /* USER CODE END I2C1_Init 0 */
+
+  /* USER CODE BEGIN I2C1_Init 1 */
+
+  /* USER CODE END I2C1_Init 1 */
+  hi2c1.Instance = I2C1;
+  hi2c1.Init.ClockSpeed = 100000;
+  hi2c1.Init.DutyCycle = I2C_DUTYCYCLE_2;
+  hi2c1.Init.OwnAddress1 = 0;
+  hi2c1.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
+  hi2c1.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
+  hi2c1.Init.OwnAddress2 = 0;
+  hi2c1.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
+  hi2c1.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
+  if (HAL_I2C_Init(&hi2c1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN I2C1_Init 2 */
+
+  /* USER CODE END I2C1_Init 2 */
+
 }
 
 /**
@@ -292,7 +421,7 @@ static void MX_USART2_UART_Init(void)
 
   /* USER CODE END USART2_Init 1 */
   huart2.Instance = USART2;
-  huart2.Init.BaudRate = 9600;
+  huart2.Init.BaudRate = 115200;
   huart2.Init.WordLength = UART_WORDLENGTH_8B;
   huart2.Init.StopBits = UART_STOPBITS_1;
   huart2.Init.Parity = UART_PARITY_NONE;
@@ -325,6 +454,7 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOD_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
