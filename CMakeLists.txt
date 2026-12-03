@@ -11,7 +11,20 @@ add_executable(${PROJECT_NAME})
 set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".elf")
 
 add_subdirectory(cmake/stm32cubemx)
-target_link_libraries(${PROJECT_NAME} stm32cubemx)
+target_link_libraries(${PROJECT_NAME} stm32cubemx m)
+
+target_sources(${PROJECT_NAME} PRIVATE
+    Core/Src/gpio.c
+    Core/Src/i2c.c
+    Components/LIS2MDL/lis2mdl_reg.c
+    Components/LIS2MDL/lis2mdl.c
+    bsp/magnetometer_monitor.c
+)
+target_include_directories(${PROJECT_NAME} PRIVATE Components/LIS2MDL bsp)
+target_sources(STM32_Drivers PRIVATE
+    drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_i2c.c
+    drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_i2c_ex.c
+)
 
 target_compile_options(STM32_Drivers PRIVATE
     ${MCU_FLAGS} -Os -g3 -ffunction-sections -fdata-sections

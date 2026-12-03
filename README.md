@@ -2,7 +2,7 @@
 
 Firmware for the Sensing node of the CUERT car: an STM32G431 that reads the car sensors and publishes them on CAN to the Jetson and the Actuating node. Its sibling repository is the Actuating repo, which shares the same layout, tooling, and workflow.
 
-Target board: NUCLEO-G431RB (STM32G431RBT6). Current state: blinks the on-board LED (LD2, PA5).
+Target board: NUCLEO-G431RB (STM32G431RBT6). On `Feature/ReadingLIS2MDL`, reads the LIS2MDL magnetometer over I2C1 (PB8/PB9) and prints X/Y/Z through the ST-LINK virtual COM port at 115200 baud. See [LIS2MDL wiring, saved CubeMX settings, and setup audit](docs/LIS2MDL.md).
 
 ## Sensors owned by this node
 
@@ -50,10 +50,10 @@ The build produces `build/sensing.elf`, `build/sensing.bin`, and `build/sensing.
 |---|---|---|
 | `Developing` | Active development | `Feature/*`, `Fix/*`, `Docs/*`, `Chore/*` (lowercase prefixes also accepted) |
 | `Maintaining` | Code under hardware and integration testing | `Developing` only |
-| `Validating` | Verified code ready for hand-over to the team | `Maintaining` only |
-| `main` | Released code, the default branch | `Validating` only |
+| `Validating` | Verified code ready for hand-over to the team | `Maintaining`, plus `chore/sync-validating` for sync PRs |
+| `main` | Released code, the default branch | `Validating`, plus `copilot/*` branches for Copilot agent PRs |
 
-Code moves in one direction: work branch, then `Developing`, then `Maintaining`, then `Validating`, then `main`. The `flow` CI check rejects any pull request that skips a stage, and any push to a branch outside `Developing`, `Maintaining`, and `Validating`.
+Code moves in one direction: work branch, then `Developing`, then `Maintaining`, then `Validating`, then `main`. The `flow` CI check rejects any pull request that skips a stage, except for the dedicated `chore/sync-validating` sync PR into `Validating` and Copilot agent PR branches into `main`; it also rejects pushes to a branch outside `Developing`, `Maintaining`, and `Validating`.
 
 ## Development workflow
 
