@@ -48,6 +48,17 @@ void MX_GPIO_Init(void)
   __HAL_RCC_GPIOA_CLK_ENABLE();
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
+  GPIO_InitTypeDef gnss_gpio = {0};
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_8, GPIO_PIN_SET);
+  gnss_gpio.Pin = GPIO_PIN_8;
+  gnss_gpio.Mode = GPIO_MODE_OUTPUT_PP;
+  gnss_gpio.Pull = GPIO_NOPULL;
+  gnss_gpio.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOA, &gnss_gpio);
+  gnss_gpio.Pin = GPIO_PIN_5;
+  gnss_gpio.Mode = GPIO_MODE_INPUT;
+  HAL_GPIO_Init(GPIOA, &gnss_gpio);
+
 }
 
 /* USER CODE BEGIN 2 */
