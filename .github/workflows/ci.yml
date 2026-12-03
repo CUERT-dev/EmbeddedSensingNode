@@ -36,10 +36,8 @@ jobs:
           case "$base" in
             Developing) [[ "$head" == Feature/* || "$head" == Fix/* || "$head" == Docs/* || "$head" == Chore/* || "$head" == feature/* || "$head" == fix/* || "$head" == docs/* || "$head" == chore/* || "$head" == "GeneratingTheProject" ]] ;;
             Maintaining) [[ "$head" == "Developing" ]] ;;
-            Validating) [[ "$head" == "Maintaining" || "$head" == "chore/sync-validating" ]] ;;
-            main)
-              [[ "$head" == "Validating" || "$head" == copilot/* ]]
-              ;;
+            Validating) [[ "$head" == "Maintaining" ]] ;;
+            main) [[ "$head" == "Validating" ]] ;;
             *) false ;;
           esac || { echo "PR from $head into $base breaks the branch flow"; exit 1; }
 
@@ -51,10 +49,33 @@ jobs:
       - name: Check project formatting
         run: |
           git ls-files -z -- \
-            'bsp/*.[ch]' 'drivers/*.[ch]' \
+            'bsp/*.[ch]' 'drivers/*.[ch]' 'Components/*.[ch]' \
             'middleware/*.[ch]' 'platform/*.[ch]' 'tests/*.[ch]' \
-            ':!drivers/CMSIS/**' ':!drivers/STM32G4xx_HAL_Driver/**' ':!drivers/BSP/**' |
+            ':!drivers/CMSIS/**' ':!drivers/STM32G4xx_HAL_Driver/**' ':!drivers/BSP/**' \
+            ':!Components/LIS2MDL/lis2mdl_reg.[ch]' \
+            ':!Components/ASM330LHH/asm330lhh_reg.[ch]' \
+            ':!Components/GNSS1A1/Middleware/**' \
+            ':!Components/GNSS1A1/teseo_liv3f*.[ch]' \
+            ':!Components/GNSS1A1/gnss1a1_gnss.[ch]' |
             xargs -0 -r clang-format --dry-run --Werror
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test LIS2MDL driver and serial monitor
+        run: |
+          mkdir -p build
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -Itests/lis2mdl -IComponents/LIS2MDL -Ibsp \
+            tests/lis2mdl/test_lis2mdl.c \
+            Components/LIS2MDL/lis2mdl.c Components/LIS2MDL/lis2mdl_reg.c \
+            bsp/magnetometer_monitor.c -lm -o build/test_lis2mdl
+          ./build/test_lis2mdl
+      - name: Test magnetometer calibration fitting
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-numpy
+          /usr/bin/python3 tests/lis2mdl/test_calibration.py
 
   build:
     runs-on: ubuntu-24.04

@@ -9,6 +9,8 @@ static asm330lhh_port_t imu_port;
 
 static uint8_t who_am_i = 0;
 static int32_t imu_status = -1;
+static uint32_t last_process;
+static uint32_t last_retry;
 
 static int16_t raw_accel[3];
 static int16_t raw_gyro[3];
@@ -92,6 +94,8 @@ void IMU_App_Init(SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin
         Error_Handler();
     }
     imu_status = imu_start();
+    last_process = HAL_GetTick();
+    last_retry = last_process;
     snprintf(tx_buf, sizeof(tx_buf), "ASM330LHH status=%ld who_am_i=0x%02X (expected 0x%02X)\r\n",
              (long)imu_status, who_am_i, ASM330LHH_ID);
     serial_print(tx_buf);
@@ -99,9 +103,15 @@ void IMU_App_Init(SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin
 
 void IMU_App_Process(void)
 {
+    uint32_t now = HAL_GetTick();
+    if (now - last_process < 100U)
+        return;
+    last_process = now;
 
     if (imu_status != 0 || who_am_i != ASM330LHH_ID) {
-        HAL_Delay(1000);
+        if (now - last_retry < 1000U)
+            return;
+        last_retry = now;
         imu_status = imu_start();
         if (imu_status != 0) {
             snprintf(tx_buf, sizeof(tx_buf),
@@ -137,6 +147,4 @@ void IMU_App_Process(void)
                  gx, gy, gz);
         serial_print(tx_buf);
     }
-
-    HAL_Delay(100);
 }

@@ -17,6 +17,9 @@ set(MX_Include_Dirs
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/BSP/STM32G4xx_Nucleo
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/CMSIS/Device/ST/STM32G4xx/Include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/CMSIS/Include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/Middleware/LibGNSS
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/Middleware/LibNMEA
 )
 
 # STM32CubeMX generated application sources
@@ -47,11 +50,22 @@ set(STM32_Drivers_Src
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_cortex.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_spi.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_spi_ex.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_uart.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_uart_ex.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_usart.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_usart_ex.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_uart_ex.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_uart.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/BSP/STM32G4xx_Nucleo/stm32g4xx_nucleo.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Core/Src/gnss_app.c
+    # GNSS1A1 Driver
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/gnss1a1_gnss.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/gnss1a1_port.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/teseo_liv3f.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/teseo_liv3f_queue.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/teseo_liv3f_uart.c
+
+    # GNSS Middleware
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/Middleware/LibGNSS/gnss_parser.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Components/GNSS1A1/Middleware/LibNMEA/NMEA_parser.c
 )
 
 # Drivers Midllewares
