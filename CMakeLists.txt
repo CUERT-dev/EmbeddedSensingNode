@@ -22,6 +22,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 )
 target_include_directories(${PROJECT_NAME} PRIVATE Components/LIS2MDL bsp)
 target_sources(STM32_Drivers PRIVATE
+    Components/GNSS1A1/teseo_liv3f_i2c.c
     drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_i2c.c
     drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_i2c_ex.c
 )
@@ -37,6 +38,7 @@ target_link_options(${PROJECT_NAME} PRIVATE
     ${MCU_FLAGS}
     -T${CMAKE_CURRENT_SOURCE_DIR}/STM32G431xx_FLASH.ld
     --specs=nano.specs
+    -u _printf_float
     -Wl,--gc-sections -Wl,-Map=${PROJECT_NAME}.map
 )
 set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY

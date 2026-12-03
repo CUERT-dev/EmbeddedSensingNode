@@ -52,7 +52,11 @@ jobs:
             'bsp/*.[ch]' 'drivers/*.[ch]' 'Components/*.[ch]' \
             'middleware/*.[ch]' 'platform/*.[ch]' 'tests/*.[ch]' \
             ':!drivers/CMSIS/**' ':!drivers/STM32G4xx_HAL_Driver/**' ':!drivers/BSP/**' \
-            ':!Components/LIS2MDL/lis2mdl_reg.[ch]' |
+            ':!Components/LIS2MDL/lis2mdl_reg.[ch]' \
+            ':!Components/ASM330LHH/asm330lhh_reg.[ch]' \
+            ':!Components/GNSS1A1/Middleware/**' \
+            ':!Components/GNSS1A1/teseo_liv3f*.[ch]' \
+            ':!Components/GNSS1A1/gnss1a1_gnss.[ch]' |
             xargs -0 -r clang-format --dry-run --Werror
 
   test:
