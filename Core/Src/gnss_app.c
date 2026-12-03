@@ -59,6 +59,11 @@ void GNSS_App_Process(void)
                            rmc->utc.hh, rmc->utc.mm, rmc->utc.ss,
                            decimal_degrees(rmc->xyz.lat, rmc->xyz.ns),
                            decimal_degrees(rmc->xyz.lon, rmc->xyz.ew), rmc->speed * 1.852);
+                } else if ((rmc->xyz.ns == 'N' || rmc->xyz.ns == 'S') &&
+                           (rmc->xyz.ew == 'E' || rmc->xyz.ew == 'W')) {
+                    printf("GPS: waiting for satellite fix (lat=%.6f lon=%.6f)\r\n",
+                           decimal_degrees(rmc->xyz.lat, rmc->xyz.ns),
+                           decimal_degrees(rmc->xyz.lon, rmc->xyz.ew));
                 } else {
                     printf("GPS: waiting for satellite fix\r\n");
                 }
