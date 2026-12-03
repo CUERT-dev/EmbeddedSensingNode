@@ -119,8 +119,16 @@ static void teseo_rx_callback_ok(void)
       
       //PRINT_DBG("+");
       Teseo_UART_Data.wr_msg->len++;
-#if 0
-      if (Teseo_UART_Data.wr_msg->len == (uint32_t)MAX_MSG_BUF)
+      if (Teseo_UART_Data.wr_msg->buf[Teseo_UART_Data.wr_msg->len - 1U] == (uint8_t)'\n')
+      {
+        Teseo_UART_Data.wr_msg->buf[Teseo_UART_Data.wr_msg->len] = (uint8_t)'\0';
+        teseo_queue_release_wr_buffer(pCtx->pQueue, Teseo_UART_Data.wr_msg);
+        Teseo_UART_Data.wr_msg = NULL;
+        Teseo_UART_Data.fsm_next_state = fsm_discard;
+        pCtx->Receive(pCtx->Handle, &Teseo_UART_Data.dummy_char, 1);
+        break;
+      }
+      if (Teseo_UART_Data.wr_msg->len >= (uint32_t)(MAX_MSG_BUF - 1U))
       {
         PRINT_DBG("MESSAGE TOO LONG\n\r");
         /* it seems we lost some char and the sentence is too much long...
@@ -131,7 +139,6 @@ static void teseo_rx_callback_ok(void)
         Teseo_UART_Data.fsm_restart = 1;
         break;
       }
-#endif
       Teseo_UART_Data.fsm_next_state = fsm_synch;
       pCtx->Receive(pCtx->Handle, (uint8_t *)&Teseo_UART_Data.wr_msg->buf[Teseo_UART_Data.wr_msg->len], 1);
       break;
@@ -154,7 +161,10 @@ static void teseo_rx_callback_error(void)
   PRINT_DBG("E");
   
   Teseo_UART_Data.fsm_next_state = fsm_discard;
-  Teseo_UART_Data.wr_msg->len = 0;
+  if (Teseo_UART_Data.wr_msg != NULL)
+  {
+    Teseo_UART_Data.wr_msg->len = 0;
+  }
   pCtx->ClearOREF(pCtx->Handle);
   //__HAL_UART_CLEAR_FLAG(teseo_io_data->huart, UART_FLAG_ORE);
   pCtx->Receive(pCtx->Handle, &Teseo_UART_Data.dummy_char, 1);

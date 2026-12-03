@@ -66,7 +66,7 @@ extern "C" {
 /**
  * @brief Constant for the maximum number of messages in the queue
  */
-#define MAX_MSG_BUF     (80)
+#define MAX_MSG_BUF     (128)
 
 /**
  * @}

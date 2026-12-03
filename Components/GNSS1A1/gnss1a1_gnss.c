@@ -292,7 +292,7 @@ void GNSS1A1_GNSS_BackgroundProcess(uint32_t Instance)
  */
 static int32_t TESEO_LIV3F_Probe(void)
 {
-  TESEO_LIV3F_IO_t            io_ctx;
+  TESEO_LIV3F_IO_t            io_ctx = {0};
 
   int32_t ret;
 
