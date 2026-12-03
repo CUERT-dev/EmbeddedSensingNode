@@ -8,6 +8,16 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(MCU_FLAGS -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
 
 add_executable(${PROJECT_NAME})
+
+target_sources(${PROJECT_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/imu_app.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Components/ASM330LHH/asm330lhh_reg.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Components/ASM330LHH/asm330lhh_port.c
+)
+target_include_directories(${PROJECT_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Components/ASM330LHH
+)
+
 set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".elf")
 
 add_subdirectory(cmake/stm32cubemx)
