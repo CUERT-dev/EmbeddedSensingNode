@@ -18,10 +18,14 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "i2c.h"
+#include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "gnss_app.h"
+#include "magnetometer_monitor.h"
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -91,6 +95,7 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART1_UART_Init();
+  MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
   /* USER CODE END 2 */
@@ -114,6 +119,7 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   GNSS_App_Init();
+  MagnetometerMonitor_Init(&hi2c1, &hcom_uart[COM1]);
   while (1)
   {
 
@@ -121,6 +127,8 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     GNSS_App_Process();
+    MagnetometerMonitor_Process();
+    HAL_Delay(1U);
   }
   /* USER CODE END 3 */
 }

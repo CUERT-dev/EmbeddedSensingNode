@@ -2,7 +2,7 @@
 
 Firmware for the Sensing node of the CUERT car: an STM32G431 that reads the car sensors and publishes them on CAN to the Jetson and the Actuating node. Its sibling repository is the Actuating repo, which shares the same layout, tooling, and workflow.
 
-Target board: NUCLEO-G431RB (STM32G431RBT6). Current state: blinks the on-board LED (LD2, PA5).
+Target board: NUCLEO-G431RB (STM32G431RBT6). On `Feature/ReadingLIS2MDL`, reads the LIS2MDL magnetometer over I2C1 (PB8/PB9) and prints X/Y/Z through the ST-LINK virtual COM port at 115200 baud. See [LIS2MDL wiring, saved CubeMX settings, and setup audit](docs/LIS2MDL.md).
 
 ## Sensors owned by this node
 
