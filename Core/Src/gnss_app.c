@@ -40,6 +40,18 @@ void GNSS_App_Process(void)
         return;
     }
 
+    if (!(msg->len >= 7U && msg->buf[msg->len - 2U] == '\r' &&
+          msg->buf[msg->len - 1U] == '\n' &&
+          GNSS_PARSER_CheckSanity(msg->buf, msg->len) == GNSS_PARSER_OK)) {
+        printf("GPS: dropped msg len=%u\r\n", (unsigned)msg->len);
+        last_message = HAL_GetTick();
+        uint32_t pm = __get_PRIMASK();
+        __disable_irq();
+        GNSS1A1_GNSS_ReleaseMessage(GNSS1A1_TESEO_LIV3F, msg);
+        __set_PRIMASK(pm);
+        return;
+    }
+
     if (msg->len >= 7U && msg->buf[msg->len - 2U] == '\r' && msg->buf[msg->len - 1U] == '\n' &&
         GNSS_PARSER_CheckSanity(msg->buf, msg->len) == GNSS_PARSER_OK) {
         last_message = HAL_GetTick();

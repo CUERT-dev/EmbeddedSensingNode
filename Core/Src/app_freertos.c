@@ -46,10 +46,10 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
-osThreadId gnssTaskHandle;
-osThreadId imuTaskHandle;
 /* USER CODE END Variables */
 osThreadId defaultTaskHandle;
+osThreadId gnssTaskHandle;
+osThreadId imuTaskHandle;
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -58,6 +58,8 @@ void StartIMU_Task(void const * argument);
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void const * argument);
+void StartGNSS_Task(void const * argument);
+void StartIMU_Task(void const * argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -89,16 +91,16 @@ void MX_FREERTOS_Init(void) {
 
   /* Create the thread(s) */
   /* definition and creation of defaultTask */
-  //osThreadDef(defaultTask, StartDefaultTask, osPriorityNormal, 0, 128);
-  //defaultTaskHandle = osThreadCreate(osThread(defaultTask), NULL);
+  osThreadDef(defaultTask, StartDefaultTask, osPriorityNormal, 0, 128);
+  defaultTaskHandle = osThreadCreate(osThread(defaultTask), NULL);
 
-  /* Create GNSS Task */
-  osThreadDef(gnssTask, StartGNSS_Task, 2, 0, 768);
+  /* definition and creation of gnssTask */
+  osThreadDef(gnssTask, StartGNSS_Task, osPriorityLow, 0, 768);
   gnssTaskHandle = osThreadCreate(osThread(gnssTask), NULL);
 
-  /* Create IMU Task */
-  //osThreadDef(imuTask, StartIMU_Task, 2, 0, 512);
-  //imuTaskHandle = osThreadCreate(osThread(imuTask), NULL);
+  /* definition and creation of imuTask */
+  osThreadDef(imuTask, StartIMU_Task, osPriorityLow, 0, 512);
+  imuTaskHandle = osThreadCreate(osThread(imuTask), NULL);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -115,11 +117,9 @@ void MX_FREERTOS_Init(void) {
 /* USER CODE END Header_StartDefaultTask */
 void StartDefaultTask(void const * argument)
 {
-
-    (void)argument;
-
-
   /* USER CODE BEGIN StartDefaultTask */
+  (void)argument;
+
   /* Infinite loop */
   for(;;)
   {
@@ -128,35 +128,55 @@ void StartDefaultTask(void const * argument)
   /* USER CODE END StartDefaultTask */
 }
 
-/* Private application code --------------------------------------------------*/
-/* USER CODE BEGIN Application */
+/* USER CODE BEGIN Header_StartGNSS_Task */
+/**
+* @brief Function implementing the gnssTask thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartGNSS_Task */
 void StartGNSS_Task(void const * argument)
 {
-    (void)argument;
+  /* USER CODE BEGIN StartGNSS_Task */
+  (void)argument;
 
-    GNSS_App_Init();
+  GNSS_App_Init();
 
-    for (;;)
-    {
-        GNSS_App_Process();
-
-        osDelay(1);
-    }
+  /* Infinite loop */
+  for(;;)
+  {
+    GNSS_App_Process();
+    osDelay(1);
+  }
+  /* USER CODE END StartGNSS_Task */
 }
 
+/* USER CODE BEGIN Header_StartIMU_Task */
+/**
+* @brief Function implementing the imuTask thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartIMU_Task */
 void StartIMU_Task(void const * argument)
 {
-    (void)argument;
+  /* USER CODE BEGIN StartIMU_Task */
+  (void)argument;
 
-    /* Initialize IMU using SPI1 and its chip-select pin */
-    IMU_App_Init(&hspi1, GPIOB, GPIO_PIN_5);
+  /* Initialize IMU using SPI1 and its chip-select pin */
+  IMU_App_Init(&hspi1, GPIOB, GPIO_PIN_5);
 
-    for (;;)
-    {
-        IMU_App_Process();
+  /* Infinite loop */
+  for(;;)
+  {
+    IMU_App_Process();
 
-        osDelay(10);
-    }
+    osDelay(10);
+  }
+  /* USER CODE END StartIMU_Task */
 }
+
+/* Private application code --------------------------------------------------*/
+/* USER CODE BEGIN Application */
 /* USER CODE END Application */
 

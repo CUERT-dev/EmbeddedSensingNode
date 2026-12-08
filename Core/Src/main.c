@@ -102,13 +102,6 @@ int main(void)
   /* USER CODE BEGIN 2 */
 
   /* USER CODE END 2 */
-
-  /* Call init function for freertos objects (in cmsis_os2.c) */
-  MX_FREERTOS_Init();
-
-  /* Initialize USER push-button, will be used to trigger an interrupt each time it's pressed.*/
-  BSP_PB_Init(BUTTON_USER, BUTTON_MODE_EXTI);
-
   /* Initialize COM1 port (115200, 8 bits (7-bit data + 1 stop bit), no parity */
   BspCOMInit.BaudRate   = 115200;
   BspCOMInit.WordLength = COM_WORDLENGTH_8B;
@@ -120,7 +113,12 @@ int main(void)
     Error_Handler();
   }
 
-  HAL_UART_Transmit(&hcom_uart[COM1], (uint8_t *)"boot\r\n", 6, 100);
+  /* Call init function for freertos objects (in cmsis_os2.c) */
+  MX_FREERTOS_Init();
+
+  /* Initialize USER push-button, will be used to trigger an interrupt each time it's pressed.*/
+  BSP_PB_Init(BUTTON_USER, BUTTON_MODE_EXTI);
+
 
   /* Start scheduler */
   osKernelStart();
@@ -129,18 +127,12 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-    GNSS_App_Init();
-    MagnetometerMonitor_Init(&hi2c1, &hcom_uart[COM1]);
-    IMU_App_Init(&hspi1, GPIOB, GPIO_PIN_5);
+  // MagnetometerMonitor_Init(&hi2c1, &hcom_uart[COM1]);
     while (1) {
-
+// MagnetometerMonitor_Process();
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-        GNSS_App_Process();
-        MagnetometerMonitor_Process();
-        IMU_App_Process();
-        HAL_Delay(1U);
     }
   /* USER CODE END 3 */
 }
