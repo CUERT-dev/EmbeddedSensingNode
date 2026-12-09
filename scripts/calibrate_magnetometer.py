@@ -92,8 +92,10 @@ def header_text(result):
                        for row in result["correction_matrix"])
     return ("#ifndef LIS2MDL_CALIBRATION_H\n#define LIS2MDL_CALIBRATION_H\n\n"
             "#define LIS2MDL_CALIBRATION_STATE 1U\n"
+            "// Generated calibration coefficients: preserve layout across formatter versions.\n"
+            "// clang-format off\n"
             f"#define LIS2MDL_CALIBRATION_OFFSET_NT {{{offset}}}\n"
-            f"#define LIS2MDL_CALIBRATION_MATRIX {{{matrix}}}\n\n#endif\n")
+            f"#define LIS2MDL_CALIBRATION_MATRIX {{{matrix}}}\n// clang-format on\n\n#endif\n")
 
 
 def main():

@@ -49,8 +49,8 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
     if (huart->Instance == USART1) {
-        HAL_UART_AbortReceive(huart);
-        TESEO_LIV3F_UART_ErrorCb();
+        extern void GNSS_DMA_Error(void);
+        GNSS_DMA_Error();
     }
 }
 

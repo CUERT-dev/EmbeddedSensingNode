@@ -1,5 +1,6 @@
 #include "lis2mdl.h"
 #include "magnetometer_monitor.h"
+#include "sensor_state.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,6 +12,18 @@ static uint8_t stuck_reset;
 static I2C_HandleTypeDef bus;
 static UART_HandleTypeDef uart;
 static char output[4096];
+static Compass_State compass_state;
+
+SensorStamp SensorState_Stamp(uint8_t valid)
+{
+    return (SensorStamp){.timestamp_ms = tick, .valid = valid};
+}
+
+void SensorState_WriteCompass(Compass_State value)
+{
+    value.stamp.sequence = compass_state.stamp.sequence + 1U;
+    compass_state = value;
+}
 
 uint32_t HAL_GetTick(void)
 {
@@ -70,6 +83,7 @@ static void reset_fixture(void)
     memset(registers, 0, sizeof(registers));
     registers[LIS2MDL_WHO_AM_I] = LIS2MDL_ID;
     tick = 0U;
+    compass_state = (Compass_State){0};
     fail_register = 256U;
     stuck_reset = 0U;
     output[0] = '\0';
@@ -174,6 +188,7 @@ int main(void)
     memcpy(registers + LIS2MDL_OUTX_L_REG, raw, sizeof(raw));
     MagnetometerMonitor_Process();
     assert(strstr(output, "X=4915050 Y=-4915200 Z=-150 nT") != NULL);
+    assert(compass_state.stamp.valid == 1U && compass_state.stamp.sequence == 1U);
     const uint8_t angle_raw[] = {0x18, 0xFC, 0xE8, 0x03, 0x18, 0xFC};
     memcpy(registers + LIS2MDL_OUTX_L_REG, angle_raw, sizeof(angle_raw));
     size_t output_before = strlen(output);
@@ -190,6 +205,7 @@ int main(void)
     tick += 1000U;
     MagnetometerMonitor_Process();
     assert(strstr(output, "data timeout") != NULL);
+    assert(compass_state.stamp.valid == 0U);
     tick += 1000U;
     MagnetometerMonitor_Process();
     assert(strstr(output, "retrying\r\nLIS2MDL ready") != NULL);
