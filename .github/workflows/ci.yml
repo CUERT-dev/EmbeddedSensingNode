@@ -67,7 +67,7 @@ jobs:
         run: |
           mkdir -p build
           gcc -std=c11 -Wall -Wextra -Werror \
-            -Itests/lis2mdl -IComponents/LIS2MDL -Ibsp \
+            -Itests/lis2mdl -IComponents/LIS2MDL -Ibsp -ICore/Inc \
             tests/lis2mdl/test_lis2mdl.c \
             Components/LIS2MDL/lis2mdl.c Components/LIS2MDL/lis2mdl_reg.c \
             bsp/magnetometer_monitor.c -lm -o build/test_lis2mdl

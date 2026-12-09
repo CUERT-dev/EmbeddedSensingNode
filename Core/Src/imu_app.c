@@ -1,6 +1,8 @@
 #include "imu_app.h"
 #include "asm330lhh_port.h"
 #include "main.h"
+#include "sensor_state.h"
+#include "cmsis_os.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -9,7 +11,6 @@ static asm330lhh_port_t imu_port;
 
 static uint8_t who_am_i = 0;
 static int32_t imu_status = -1;
-static uint32_t last_process;
 static uint32_t last_retry;
 
 static int16_t raw_accel[3];
@@ -23,14 +24,14 @@ static int32_t imu_start(void)
     uint8_t reset = 1U;
     if (ASM330LHH_Port_Write(&imu_port, ASM330LHH_CTRL3_C, &reset, 1U) != 0)
         return -1;
-    HAL_Delay(50);
+    osDelay(50);
     uint8_t ctrl3 = 0x44, ctrl4 = 0x04, ctrl9 = 0x02, pin = 0x40;
     if (ASM330LHH_Port_Write(&imu_port, ASM330LHH_CTRL3_C, &ctrl3, 1U) != 0 ||
         ASM330LHH_Port_Write(&imu_port, ASM330LHH_CTRL4_C, &ctrl4, 1U) != 0 ||
         ASM330LHH_Port_Write(&imu_port, ASM330LHH_CTRL9_XL, &ctrl9, 1U) != 0 ||
         ASM330LHH_Port_Write(&imu_port, ASM330LHH_PIN_CTRL, &pin, 1U) != 0)
         return -2;
-    HAL_Delay(20);
+    osDelay(20);
     if (asm330lhh_device_id_get(&imu_ctx, &who_am_i) != 0 || who_am_i != ASM330LHH_ID)
         return -3;
     if (asm330lhh_device_conf_set(&imu_ctx, PROPERTY_ENABLE) != 0 ||
@@ -40,18 +41,24 @@ static int32_t imu_start(void)
         asm330lhh_auto_increment_set(&imu_ctx, PROPERTY_ENABLE) != 0 ||
         asm330lhh_xl_full_scale_set(&imu_ctx, ASM330LHH_4g) != 0 ||
         asm330lhh_gy_full_scale_set(&imu_ctx, ASM330LHH_2000dps) != 0 ||
-        asm330lhh_xl_data_rate_set(&imu_ctx, ASM330LHH_XL_ODR_104Hz) != 0 ||
-        asm330lhh_gy_data_rate_set(&imu_ctx, ASM330LHH_GY_ODR_104Hz) != 0)
+        asm330lhh_xl_data_rate_set(&imu_ctx, ASM330LHH_XL_ODR_833Hz) != 0 ||
+        asm330lhh_gy_data_rate_set(&imu_ctx, ASM330LHH_GY_ODR_833Hz) != 0)
         return -4;
+    /* Apply the combined ODR/full-scale register after enabling the gyro.
+     * A readback of 0x78 means 1000 dps, not the requested 2000 dps. */
+    uint8_t gyro_config = 0x7CU;
+    if (ASM330LHH_Port_Write(&imu_port, ASM330LHH_CTRL2_G, &gyro_config, 1U) != 0)
+        return -4;
+    osDelay(20);
     uint8_t config[3] = {0};
     if (ASM330LHH_Port_Read(&imu_port, ASM330LHH_CTRL1_XL, config, 3U) != 0)
         return -1;
     snprintf(tx_buf, sizeof(tx_buf), "CONFIG XL=%02X G=%02X CTRL3=%02X\r\n", config[0], config[1],
              config[2]);
     serial_print(tx_buf);
-    if (config[0] != 0x48U || config[1] != 0x4CU || config[2] != 0x44U)
+    if (config[0] != 0x78U || config[1] != 0x7CU || config[2] != 0x44U)
         return -5;
-    HAL_Delay(100);
+    osDelay(100);
     return 0;
 }
 
@@ -94,8 +101,7 @@ void IMU_App_Init(SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin
         Error_Handler();
     }
     imu_status = imu_start();
-    last_process = HAL_GetTick();
-    last_retry = last_process;
+    last_retry = HAL_GetTick();
     snprintf(tx_buf, sizeof(tx_buf), "ASM330LHH status=%ld who_am_i=0x%02X (expected 0x%02X)\r\n",
              (long)imu_status, who_am_i, ASM330LHH_ID);
     serial_print(tx_buf);
@@ -104,9 +110,6 @@ void IMU_App_Init(SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin
 void IMU_App_Process(void)
 {
     uint32_t now = HAL_GetTick();
-    if (now - last_process < 100U)
-        return;
-    last_process = now;
 
     if (imu_status != 0 || who_am_i != ASM330LHH_ID) {
         if (now - last_retry < 1000U)
@@ -125,13 +128,16 @@ void IMU_App_Process(void)
     uint8_t xl_ready = 0, gy_ready = 0;
     if (asm330lhh_xl_flag_data_ready_get(&imu_ctx, &xl_ready) != 0 ||
         asm330lhh_gy_flag_data_ready_get(&imu_ctx, &gy_ready) != 0) {
+        SensorState_WriteIMU((IMU_State){.stamp = SensorState_Stamp(0U)});
         imu_status = -6;
         return;
     }
 
     if (xl_ready && gy_ready) {
+        SensorStamp stamp = SensorState_Stamp(1U);
         if (asm330lhh_acceleration_raw_get(&imu_ctx, raw_accel) != 0 ||
             asm330lhh_angular_rate_raw_get(&imu_ctx, raw_gyro) != 0) {
+            SensorState_WriteIMU((IMU_State){.stamp = SensorState_Stamp(0U)});
             imu_status = -6;
             return;
         }
@@ -143,8 +149,9 @@ void IMU_App_Process(void)
         long gy = (long)asm330lhh_from_fs2000dps_to_mdps(raw_gyro[1]);
         long gz = (long)asm330lhh_from_fs2000dps_to_mdps(raw_gyro[2]);
 
-        snprintf(tx_buf, sizeof(tx_buf), "A[mg] %ld,%ld,%ld  G[mdps] %ld,%ld,%ld\r\n", ax, ay, az,
-                 gx, gy, gz);
-        serial_print(tx_buf);
+        IMU_State sample = {.stamp = stamp,
+            .accel_mps2 = {ax * 0.00980665f, ay * 0.00980665f, az * 0.00980665f},
+            .gyro_rad_s = {gx * 0.00001745329252f, gy * 0.00001745329252f, gz * 0.00001745329252f}};
+        SensorState_WriteIMU(sample);
     }
 }

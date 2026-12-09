@@ -28,6 +28,8 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 # ============================================================
 
 target_sources(${PROJECT_NAME} PRIVATE
+    Core/Src/sensor_dma.c
+    Core/Src/sensor_state.c
     Core/Src/imu_app.c
     Core/Src/gnss_app.c
 
@@ -101,6 +103,14 @@ target_include_directories(STM32_Drivers PRIVATE
 # ============================================================
 # Compile Options
 # ============================================================
+
+target_compile_options(FreeRTOS PRIVATE
+    ${MCU_FLAGS}
+    -Os
+    -g3
+    -ffunction-sections
+    -fdata-sections
+)
 
 target_compile_options(STM32_Drivers PRIVATE
     ${MCU_FLAGS}

@@ -4,6 +4,46 @@
  */
 
 #include "asm330lhh_port.h"
+#include "FreeRTOS.h"
+#include "task.h"
+
+static TaskHandle_t volatile spi_waiter;
+static volatile HAL_StatusTypeDef spi_result;
+
+static void spi_done(SPI_HandleTypeDef *hspi, HAL_StatusTypeDef status)
+{
+    if (hspi->Instance != SPI1 || spi_waiter == NULL)
+        return;
+    BaseType_t wake = pdFALSE;
+    spi_result = status;
+    vTaskNotifyGiveFromISR(spi_waiter, &wake);
+    portYIELD_FROM_ISR(wake);
+}
+void HAL_SPI_TxRxCpltCallback(SPI_HandleTypeDef *hspi)
+{
+    spi_done(hspi, HAL_OK);
+}
+void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
+{
+    spi_done(hspi, HAL_ERROR);
+}
+
+static HAL_StatusTypeDef transfer(SPI_HandleTypeDef *hspi, uint8_t *tx, uint8_t *rx, uint16_t len)
+{
+    (void)ulTaskNotifyTake(pdTRUE, 0);
+    spi_waiter = xTaskGetCurrentTaskHandle();
+    spi_result = HAL_ERROR;
+    HAL_StatusTypeDef result = HAL_SPI_TransmitReceive_DMA(hspi, tx, rx, len);
+    if (result == HAL_OK) {
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(20)) == 0U) {
+            (void)HAL_SPI_Abort(hspi);
+            result = HAL_TIMEOUT;
+        } else
+            result = spi_result;
+    }
+    spi_waiter = NULL;
+    return result;
+}
 
 static void ASM330LHH_CS_Low(const asm330lhh_port_t *port)
 {
@@ -61,8 +101,7 @@ int32_t ASM330LHH_Port_Read(void *handle, uint8_t reg, uint8_t *data, uint16_t l
         uint8_t tx_buf[17] = {0};
         uint8_t rx_buf[17] = {0};
         tx_buf[0] = address;
-        status = HAL_SPI_TransmitReceive(port->hspi, tx_buf, rx_buf, (uint16_t)(len + 1U),
-                                         ASM330LHH_SPI_TIMEOUT_MS);
+        status = transfer(port->hspi, tx_buf, rx_buf, (uint16_t)(len + 1U));
         if (status == HAL_OK) {
             for (uint16_t i = 0U; i < len; i++) {
                 data[i] = rx_buf[i + 1U];
@@ -104,8 +143,7 @@ int32_t ASM330LHH_Port_Write(void *handle, uint8_t reg, const uint8_t *data, uin
         tx_buf[0] = address;
         for (uint16_t i = 0U; i < len; i++)
             tx_buf[i + 1U] = data[i];
-        status = HAL_SPI_TransmitReceive(port->hspi, tx_buf, rx_buf, (uint16_t)(len + 1U),
-                                         ASM330LHH_SPI_TIMEOUT_MS);
+        status = transfer(port->hspi, tx_buf, rx_buf, (uint16_t)(len + 1U));
     } else {
         status = HAL_SPI_Transmit(port->hspi, &address, 1U, ASM330LHH_SPI_TIMEOUT_MS);
         if (status == HAL_OK)

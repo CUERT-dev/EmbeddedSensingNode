@@ -1,6 +1,7 @@
 #include "magnetometer_monitor.h"
 #include "lis2mdl.h"
 #include "lis2mdl_calibration.h"
+#include "sensor_state.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -38,6 +39,8 @@ static void print_trace(const char *text)
 
 static void print_text(const char *text)
 {
+    if (serial_port == NULL)
+        return;
     print_trace(text);
     if (serial_port != NULL) {
         (void)HAL_UART_Transmit(serial_port, (const uint8_t *)text, (uint16_t)strlen(text), 100U);
@@ -75,16 +78,20 @@ void MagnetometerMonitor_Process(void)
     LIS2MDL_Sample sample;
     HAL_StatusTypeDef status = LIS2MDL_Read(&magnetometer, &sample);
     if (status == HAL_OK) {
+        SensorStamp stamp = SensorState_Stamp(1U);
         last_sample = HAL_GetTick();
-        if (last_sample - last_print < 50U) {
-            return;
-        }
-        last_print = last_sample;
         LIS2MDL_Sample corrected;
         if (LIS2MDL_ApplyCalibration(&sample, &calibration, &corrected) != HAL_OK) {
+            SensorState_WriteCompass((Compass_State){.stamp = SensorState_Stamp(0U)});
             print_text("Calibration invalid; angles unavailable\r\n");
             return;
         }
+        Compass_State state = {.stamp = stamp, .calibrated = calibration.enabled};
+        memcpy(state.magnetic_nt, corrected.nanotesla, sizeof(state.magnetic_nt));
+        SensorState_WriteCompass(state);
+        if (serial_port == NULL || last_sample - last_print < 50U)
+            return;
+        last_print = last_sample;
         LIS2MDL_FieldInfo info;
         (void)LIS2MDL_CalculateFieldInfo(&corrected, &info);
         char heading[16] = "NA";
@@ -114,6 +121,7 @@ void MagnetometerMonitor_Process(void)
     } else if (status != HAL_BUSY || HAL_GetTick() - last_sample >= 1000U) {
         print_text("LIS2MDL read failed or data timeout; retrying\r\n");
         connected = 0U;
+        SensorState_WriteCompass((Compass_State){.stamp = SensorState_Stamp(0U)});
         last_attempt = HAL_GetTick();
     }
 }
