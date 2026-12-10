@@ -7,8 +7,16 @@
 #include "sensor_state.h"
 #include <string.h>
 
+#define GNSS_BAUD_FAST 115200U
+#define GNSS_BAUD_SLOW 9600U
+#define GNSS_REPLY_MS 500U
+#define GNSS_REPLY_MAX 128U
+#define GNSS_BOOT_MS 2000U
+#define GNSS_SENTENCE_MAX 160U
+#define GNSS_STALE_MS 500U
+
 static GNSSParser_Data_t gnss_data;
-static uint8_t dma_buf[512], sentence[160];
+static uint8_t dma_buf[2048], sentence[160];
 static uint16_t read_pos, len;
 static TaskHandle_t gnss_task;
 static volatile uint8_t rx_error;
@@ -16,6 +24,8 @@ static SensorStamp arrival;
 static volatile uint32_t idle_ms, idle_cycles;
 static uint8_t ready;
 static GNSS_State state;
+static char gnss_reply[GNSS_REPLY_MAX];
+static uint32_t gnss_baud = GNSS_BAUD_SLOW;
 
 static double decimal_degrees(double nmea, uint8_t hemisphere)
 {
@@ -24,6 +34,155 @@ static double decimal_degrees(double nmea, uint8_t hemisphere)
     return (hemisphere == 'S' || hemisphere == 'W') ? -value : value;
 }
 
+static void gnss_report(const char *text)
+{
+    (void)HAL_UART_Transmit(&hcom_uart[COM1], (const uint8_t *)text, (uint16_t)strlen(text), 100U);
+}
+
+static int32_t gnss_set_baud(uint32_t baud)
+{
+    if (huart1.Init.BaudRate == baud) {
+        gnss_baud = baud;
+        return 0;
+    }
+    (void)HAL_UART_AbortReceive(&huart1);
+    huart1.Init.BaudRate = baud;
+    if (HAL_UART_Init(&huart1) != HAL_OK) {
+        return -1;
+    }
+    gnss_baud = baud;
+    return 0;
+}
+
+static int32_t gnss_expect(const char *line, const char *expect)
+{
+    uint32_t used = 0U;
+    uint32_t start;
+
+    gnss_reply[0] = '\0';
+    if (HAL_UART_Transmit(&huart1, (const uint8_t *)line, (uint16_t)strlen(line), 100U) != HAL_OK) {
+        return -1;
+    }
+    start = HAL_GetTick();
+    while ((HAL_GetTick() - start) < GNSS_REPLY_MS) {
+        uint8_t byte = 0U;
+        if (HAL_UART_Receive(&huart1, &byte, 1U, 20U) != HAL_OK) {
+            __HAL_UART_CLEAR_OREFLAG(&huart1);
+            continue;
+        }
+        if (used < (GNSS_REPLY_MAX - 1U)) {
+            gnss_reply[used++] = (char)byte;
+            gnss_reply[used] = '\0';
+        }
+        if (byte == '\n') {
+            if (strstr(gnss_reply, expect) != NULL) {
+                return 0;
+            }
+            used = 0U;
+            gnss_reply[0] = '\0';
+        }
+    }
+    return -1;
+}
+
+static uint32_t gnss_detect_baud(void)
+{
+    static const uint32_t candidates[2] = {GNSS_BAUD_FAST, GNSS_BAUD_SLOW};
+    uint32_t i;
+
+    for (i = 0U; i < 2U; i++) {
+        if (gnss_set_baud(candidates[i]) != 0) {
+            continue;
+        }
+        if (gnss_expect("$PSTMGETPAR,1303*22\r\n", "$PSTMSETPAR,1303,") == 0) {
+            return candidates[i];
+        }
+    }
+    return 0U;
+}
+
+static uint8_t gnss_wait_nmea(void)
+{
+    uint32_t start = HAL_GetTick();
+    uint32_t used = 0U;
+    uint8_t in_sentence = 0U;
+
+    while ((HAL_GetTick() - start) < GNSS_BOOT_MS) {
+        uint8_t byte = 0U;
+        if (HAL_UART_Receive(&huart1, &byte, 1U, 20U) != HAL_OK) {
+            __HAL_UART_CLEAR_OREFLAG(&huart1);
+            continue;
+        }
+        if (byte == '$') {
+            used = 0U;
+            in_sentence = 1U;
+        } else if (in_sentence == 0U) {
+            continue;
+        }
+        if (used >= (GNSS_SENTENCE_MAX - 1U)) {
+            in_sentence = 0U;
+            continue;
+        }
+        probe[used++] = byte;
+        if (byte == '\n') {
+            if (used >= 7U && probe[1] == 'G' && probe[used - 2U] == '\r' &&
+                GNSS_PARSER_CheckSanity(probe, used) == GNSS_PARSER_OK) {
+                return 1U;
+            }
+            in_sentence = 0U;
+            used = 0U;
+        }
+    }
+    return 0U;
+}
+
+static int32_t gnss_provision(void)
+{
+    uint8_t rate_ok;
+    uint8_t changed = 0U;
+    uint32_t baud;
+
+    baud = gnss_detect_baud();
+    if (baud == 0U) {
+        return -1;
+    }
+    rate_ok = (strstr(gnss_reply, "1.000000e-01") != NULL) ? 1U : 0U;
+    if (baud != GNSS_BAUD_FAST) {
+        if (gnss_expect("$PSTMSETPAR,1102,0xA*10\r\n", "$PSTMSETPAROK") != 0) {
+            return -1;
+        }
+        changed = 1U;
+    }
+    if (gnss_expect("$PSTMSETPAR,1130,00,0*04\r\n", "$PSTMSETPAROK") != 0) {
+        if (gnss_set_baud(GNSS_BAUD_FAST) != 0 ||
+            gnss_expect("$PSTMSETPAR,1130,00,0*04\r\n", "$PSTMSETPAROK") != 0) {
+            return -1;
+        }
+    }
+    if (gnss_expect("$PSTMSETPAR,1303,0.1,0*29\r\n", "$PSTMSETPAROK") != 0) {
+        return -1;
+    }
+    if (rate_ok == 0U) {
+        changed = 1U;
+    }
+    if (changed == 0U) {
+        return 0;
+    }
+    if (gnss_expect("$PSTMSAVEPAR*58\r\n", "$PSTMSAVEPAROK") != 0) {
+        return -1;
+    }
+    if (HAL_UART_Transmit(&huart1, (const uint8_t *)"$PSTMSRR*49\r\n", 13U, 100U) != HAL_OK) {
+        return -1;
+    }
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    if (gnss_set_baud(GNSS_BAUD_FAST) != 0) {
+        return -1;
+    }
+    if (gnss_wait_nmea() == 0U) {
+        return -1;
+    }
+    return (gnss_expect("$PSTMGETPAR,1303*22\r\n", "1303,1.000000e-01") == 0) ? 0 : -1;
+}
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size)
 {
@@ -48,6 +207,12 @@ void GNSS_DMA_Error(void)
 void GNSS_App_Init(void)
 {
     gnss_task = xTaskGetCurrentTaskHandle();
+    if (gnss_provision() != 0) {
+        (void)gnss_set_baud(gnss_baud);
+        gnss_report("GNSS: 10 Hz setup failed, check the shield\r\n");
+    } else {
+        gnss_report("GNSS: 10 Hz, 115200 baud\r\n");
+    }
     ready = GNSS_PARSER_Init(&gnss_data) == GNSS_PARSER_OK;
     if (ready) ready = HAL_UARTEx_ReceiveToIdle_DMA(&huart1, dma_buf, sizeof dma_buf) == HAL_OK;
 }
@@ -117,7 +282,7 @@ void GNSS_App_Process(void)
             len = 0;
         }
     }
-    if (state.stamp.valid && HAL_GetTick() - state.stamp.timestamp_ms >= 3000U) {
+    if (state.stamp.valid && HAL_GetTick() - state.stamp.timestamp_ms >= GNSS_STALE_MS) {
         state.stamp.valid = 0U;
         SensorState_WriteGNSS(state);
     }
