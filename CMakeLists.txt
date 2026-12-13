@@ -32,6 +32,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     Core/Src/sensor_state.c
     Core/Src/imu_app.c
     Core/Src/gnss_app.c
+    Core/Src/fusion_app.c
 
     Core/Src/gpio.c
     Core/Src/i2c.c

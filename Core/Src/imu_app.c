@@ -1,8 +1,8 @@
 #include "imu_app.h"
 #include "asm330lhh_port.h"
+#include "cmsis_os.h"
 #include "main.h"
 #include "sensor_state.h"
-#include "cmsis_os.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -12,6 +12,7 @@ static asm330lhh_port_t imu_port;
 static uint8_t who_am_i = 0;
 static int32_t imu_status = -1;
 static uint32_t last_retry;
+static uint32_t last_good_ms;
 
 static int16_t raw_accel[3];
 static int16_t raw_gyro[3];
@@ -44,8 +45,6 @@ static int32_t imu_start(void)
         asm330lhh_xl_data_rate_set(&imu_ctx, ASM330LHH_XL_ODR_833Hz) != 0 ||
         asm330lhh_gy_data_rate_set(&imu_ctx, ASM330LHH_GY_ODR_833Hz) != 0)
         return -4;
-    /* Apply the combined ODR/full-scale register after enabling the gyro.
-     * A readback of 0x78 means 1000 dps, not the requested 2000 dps. */
     uint8_t gyro_config = 0x7CU;
     if (ASM330LHH_Port_Write(&imu_port, ASM330LHH_CTRL2_G, &gyro_config, 1U) != 0)
         return -4;
@@ -102,6 +101,7 @@ void IMU_App_Init(SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin
     }
     imu_status = imu_start();
     last_retry = HAL_GetTick();
+    last_good_ms = last_retry;
     snprintf(tx_buf, sizeof(tx_buf), "ASM330LHH status=%ld who_am_i=0x%02X (expected 0x%02X)\r\n",
              (long)imu_status, who_am_i, ASM330LHH_ID);
     serial_print(tx_buf);
@@ -123,6 +123,7 @@ void IMU_App_Process(void)
             serial_print(tx_buf);
             return;
         }
+        last_good_ms = now;
     }
 
     uint8_t xl_ready = 0, gy_ready = 0;
@@ -142,6 +143,17 @@ void IMU_App_Process(void)
             return;
         }
 
+        if ((raw_accel[0] == raw_accel[1] && raw_accel[1] == raw_accel[2]) ||
+            (raw_gyro[0] == raw_gyro[1] && raw_gyro[1] == raw_gyro[2])) {
+            if ((now - last_good_ms) > 500U) {
+                SensorState_WriteIMU((IMU_State){.stamp = SensorState_Stamp(0U)});
+                imu_status = -6;
+            }
+            return;
+        }
+
+        last_good_ms = now;
+
         long ax = (long)asm330lhh_from_fs4g_to_mg(raw_accel[0]);
         long ay = (long)asm330lhh_from_fs4g_to_mg(raw_accel[1]);
         long az = (long)asm330lhh_from_fs4g_to_mg(raw_accel[2]);
@@ -150,8 +162,12 @@ void IMU_App_Process(void)
         long gz = (long)asm330lhh_from_fs2000dps_to_mdps(raw_gyro[2]);
 
         IMU_State sample = {.stamp = stamp,
-            .accel_mps2 = {ax * 0.00980665f, ay * 0.00980665f, az * 0.00980665f},
-            .gyro_rad_s = {gx * 0.00001745329252f, gy * 0.00001745329252f, gz * 0.00001745329252f}};
+                            .accel_mps2 = {ax * 0.00980665f, ay * 0.00980665f, az * 0.00980665f},
+                            .gyro_rad_s = {gx * 0.00001745329252f, gy * 0.00001745329252f,
+                                           gz * 0.00001745329252f}};
         SensorState_WriteIMU(sample);
+    } else if ((now - last_good_ms) > 500U) {
+        SensorState_WriteIMU((IMU_State){.stamp = SensorState_Stamp(0U)});
+        imu_status = -6;
     }
 }

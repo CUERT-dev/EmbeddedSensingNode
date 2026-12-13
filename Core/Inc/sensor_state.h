@@ -24,6 +24,17 @@ typedef struct {
     int16_t satellites;
     uint8_t fix_quality;
 } GNSS_State;
+
+typedef struct {
+    SensorStamp stamp;
+    float velocity_mps;
+    float imu_velocity_mps;
+    float distance_m;
+    uint8_t imu_ok;
+    uint8_t gnss_ok;
+    uint8_t stationary;
+} Fusion_State;
+
 void SensorState_Init(void);
 SensorStamp SensorState_Stamp(uint8_t valid);
 #define DECLARE_STATE(name, type)                                                                  \
@@ -32,5 +43,5 @@ SensorStamp SensorState_Stamp(uint8_t valid);
 DECLARE_STATE(IMU, IMU_State);
 DECLARE_STATE(Compass, Compass_State);
 DECLARE_STATE(GNSS, GNSS_State);
-#undef DECLARE_STATE
+DECLARE_STATE(Fusion, Fusion_State);
 #endif
