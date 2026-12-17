@@ -161,10 +161,10 @@ void IMU_App_Process(void)
         long gy = (long)asm330lhh_from_fs2000dps_to_mdps(raw_gyro[1]);
         long gz = (long)asm330lhh_from_fs2000dps_to_mdps(raw_gyro[2]);
 
-        IMU_State sample = {.stamp = stamp,
-                            .accel_mps2 = {ax * 0.00980665f, ay * 0.00980665f, az * 0.00980665f},
-                            .gyro_rad_s = {gx * 0.00001745329252f, gy * 0.00001745329252f,
-                                           gz * 0.00001745329252f}};
+        IMU_State sample = {
+            .stamp = stamp,
+            .accel_mps2 = {ax * 0.00980665f, ay * 0.00980665f, az * 0.00980665f},
+            .gyro_rad_s = {gx * 0.00001745329252f, gy * 0.00001745329252f, gz * 0.00001745329252f}};
         SensorState_WriteIMU(sample);
     } else if ((now - last_good_ms) > 500U) {
         SensorState_WriteIMU((IMU_State){.stamp = SensorState_Stamp(0U)});
